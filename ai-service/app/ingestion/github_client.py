@@ -65,9 +65,96 @@ def get_repository_metadata(owner: str, repo: str) -> dict:
         raise RuntimeError("Failed to communicate with GitHub API") from error
 
 
+def get_repository_tree(owner: str, repo: str, branch: str) -> dict:
+    if not all([owner, repo, branch]):
+        raise ValueError("Owner, repository and branch are required")
+
+    url = f"{BASE_URL.rstrip('/')}/repos/{owner}/{repo}/git/trees/{branch}"
+
+    headers = {
+        "Accept": "application/vnd.github+json",
+        "X-GitHub-Api-Version": "2022-11-28"
+    }
+
+
+    if GITHUB_TOKEN:
+        headers["Authorization"] = f"Bearer {GITHUB_TOKEN}"
+
+    try:
+        response = requests.get(
+            url,
+            headers=headers,
+            params={"recursive": "1"},
+            timeout=20,
+            allow_redirects=False
+        )
+
+        response.raise_for_status()
+        data = response.json()
+
+        if data.get("truncated", False):
+            raise RuntimeError(
+                "Repository tree is truncated. Complete analysis is not possible."
+            )
+
+        files = []
+        directories = []
+
+        for item in data["tree"]:
+            if item["type"] == "blob":
+                files.append({
+                    "path": item["path"],
+                    "sha": item["sha"],
+                    "size": item.get("size", 0)
+                })
+
+            elif item["type"] == "tree":
+                directories.append(item["path"])
+
+        return {
+            "sha": data["sha"],
+            "total_entries": len(data["tree"]),
+            "files": files,
+            "directories": directories
+        }
+    
+    except requests.exceptions.Timeout as error:
+        raise RuntimeError("GitHub tree request timed out") from error
+
+    except requests.exceptions.HTTPError as error:
+        status = error.response.status_code
+        raise RuntimeError(
+            f"Failed to fetch repository tree. HTTP {status}"
+        ) from error
+
+    except requests.exceptions.RequestException as error:
+        raise RuntimeError(
+            "Network error while fetching repository tree"
+        ) from error
+
+    except (KeyError, TypeError, ValueError) as error:
+        raise RuntimeError(
+            "Invalid repository tree response from GitHub"
+        ) from error
+
+
 if __name__ == "__main__":
     try:
-        result = get_repository_metadata("expressjs", "express")
-        print(result)
-    except RuntimeError as error:
+        metadata = get_repository_metadata("expressjs", "express")
+
+        tree = get_repository_tree(
+            "expressjs",
+            "express",
+            metadata["default_branch"]
+        )
+
+        print("Total entries:", tree["total_entries"])
+        print("Total files:", len(tree["files"]))
+        print("Total directories:", len(tree["directories"]))
+
+        print("\nFirst 5 files:")
+        for file in tree["files"][:5]:
+            print(file["path"])
+
+    except (RuntimeError, ValueError) as error:
         print(f"Error: {error}")
