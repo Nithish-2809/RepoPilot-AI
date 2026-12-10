@@ -1,7 +1,8 @@
 import os
 import requests
 from dotenv import load_dotenv
-
+import base64
+import binascii
 load_dotenv() 
 
 GITHUB_TOKEN = os.getenv("GITHUB_TOKEN")
@@ -63,7 +64,6 @@ def get_repository_metadata(owner: str, repo: str) -> dict:
 
     except requests.exceptions.RequestException as error:
         raise RuntimeError("Failed to communicate with GitHub API") from error
-
 
 def get_repository_tree(owner: str, repo: str, branch: str) -> dict:
     if not all([owner, repo, branch]):
@@ -137,24 +137,65 @@ def get_repository_tree(owner: str, repo: str, branch: str) -> dict:
             "Invalid repository tree response from GitHub"
         ) from error
 
+def get_file_content(owner: str, repo: str, file_path: str, branch: str) -> dict:
+    if not all([owner, repo, file_path, branch]):
+        raise ValueError("Owner, repo, file path and branch are required")
 
-if __name__ == "__main__":
+    url = f"{BASE_URL.rstrip('/')}/repos/{owner}/{repo}/contents/{file_path}"
+
+    headers = {
+        "Accept": "application/vnd.github+json",
+        "X-GitHub-Api-Version": "2022-11-28"
+    }
+
+    if GITHUB_TOKEN:
+        headers["Authorization"] = f"Bearer {GITHUB_TOKEN}"
+
     try:
-        metadata = get_repository_metadata("expressjs", "express")
-
-        tree = get_repository_tree(
-            "expressjs",
-            "express",
-            metadata["default_branch"]
+        response = requests.get(
+            url,
+            headers=headers,
+            params={"ref": branch},
+            timeout=15,
+            allow_redirects=False
         )
 
-        print("Total entries:", tree["total_entries"])
-        print("Total files:", len(tree["files"]))
-        print("Total directories:", len(tree["directories"]))
+        response.raise_for_status()
+        data = response.json()
 
-        print("\nFirst 5 files:")
-        for file in tree["files"][:5]:
-            print(file["path"])
+        if data.get("type") != "file":
+            raise RuntimeError("Requested path is not a file")
 
-    except (RuntimeError, ValueError) as error:
-        print(f"Error: {error}")
+        if data.get("encoding") != "base64":
+            raise RuntimeError("Unsupported file encoding")
+
+        encoded_content = data["content"]
+
+        decoded_content = base64.b64decode(
+            encoded_content.replace("\n",""),
+            validate=True
+        ).decode("utf-8")
+
+        return {
+            "path": data["path"],
+            "sha": data["sha"],
+            "size": data["size"],
+            "content": decoded_content
+        }
+
+    except requests.exceptions.Timeout as error:
+        raise RuntimeError("File fetching timed out") from error
+
+    except requests.exceptions.HTTPError as error:
+        raise RuntimeError(
+            f"GitHub returned HTTP {error.response.status_code}"
+        ) from error
+
+    except requests.exceptions.RequestException as error:
+        raise RuntimeError("Failed to connect to GitHub") from error
+
+    except (KeyError, UnicodeDecodeError, ValueError) as error:
+        raise RuntimeError(
+            "Invalid or unsupported file content"
+        ) from error
+
