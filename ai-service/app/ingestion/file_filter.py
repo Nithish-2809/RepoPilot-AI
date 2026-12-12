@@ -69,3 +69,19 @@ def is_valid_file(file_path: str, size: int) -> bool:
 
     return True
 
+
+def filter_repository_files(tree_data: dict) -> list:
+
+    valid_files = []
+
+    for file in tree_data["files"]:
+
+        path = file["path"]
+        size = file.get("size", 0)
+
+        if is_valid_file(path, size):
+            valid_files.append(file)
+
+    return valid_files
+
+
