@@ -1,6 +1,10 @@
 from github_client import get_file_content
 from github_client import (get_repository_metadata,get_repository_tree)
 from file_filter import filter_repository_files
+from file_prioritizer import prioritize_files
+from processing_budget import apply_processing_budget
+from content_processor import normalize_file
+from code_splitter import create_code_documents
 
 
 def fetch_multiple_files(owner, repo, branch, files, limit=5):
@@ -25,34 +29,61 @@ def fetch_multiple_files(owner, repo, branch, files, limit=5):
 
 
 
+def prepare_repository(owner, repo):
 
-
-
-def ingest_repository(owner, repo, limit=5):
-
-    # Step 1: Get repository details
     metadata = get_repository_metadata(owner, repo)
-
     branch = metadata["default_branch"]
 
-    # Step 2: Get repository tree
     tree = get_repository_tree(owner, repo, branch)
 
-    # Step 3: Filter unwanted files
     valid_files = filter_repository_files(tree)
 
-    # Step 4: Fetch actual source code
-    contents = fetch_multiple_files(
-        owner, repo, branch, valid_files, limit
+    prioritized_files = prioritize_files(valid_files)
+
+    selected_files = apply_processing_budget(prioritized_files)
+
+    fetched_files = fetch_multiple_files(
+        owner,
+        repo,
+        branch,
+        selected_files,
+        limit=len(selected_files)
     )
 
-    # Step 5: Return everything together
+    documents = []
+
+    for file in fetched_files:
+
+        normalized = normalize_file(file)
+
+        file_documents = create_code_documents(
+            normalized,
+            repo=metadata["full_name"],
+            branch=branch
+        )
+
+        documents.extend(file_documents)
+
     return {
         "metadata": metadata,
         "total_files": len(tree["files"]),
-        "valid_files": len(valid_files),
-        "fetched_files": contents
+        "selected_files": len(selected_files),
+        "fetched_files": len(fetched_files),
+        "documents": documents
     }
 
 
 
+if __name__ == "__main__":
+
+    result = prepare_repository("expressjs", "express")
+
+    print("Repository:", result["metadata"]["full_name"])
+    print("Total files:", result["total_files"])
+    print("Selected files:", result["selected_files"])
+    print("Fetched files:", result["fetched_files"])
+    print("Documents created:", len(result["documents"]))
+
+    for doc in result["documents"][:3]:
+        print(doc.metadata)
+        print(doc.page_content[:100])
