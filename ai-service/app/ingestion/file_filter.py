@@ -40,3 +40,32 @@ def is_ignored_directory(file_path: str) -> bool:
 
 
 
+IGNORED_FILES = {
+    "package-lock.json",
+    "yarn.lock",
+    "pnpm-lock.yaml",
+    "poetry.lock",
+    "Cargo.lock"
+}
+
+MAX_FILE_SIZE = 100 * 1024  # 100 KB
+
+
+def is_valid_file(file_path: str, size: int) -> bool:
+
+    file_name = file_path.replace("\\", "/").split("/")[-1]
+
+    if file_name.lower() in IGNORED_FILES:
+        return False
+
+    if size > MAX_FILE_SIZE:
+        return False
+
+    if not is_supported_file(file_path):
+        return False
+
+    if is_ignored_directory(file_path):
+        return False
+
+    return True
+
