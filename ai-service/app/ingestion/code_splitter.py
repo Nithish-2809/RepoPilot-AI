@@ -3,6 +3,7 @@ from langchain_text_splitters import (
     RecursiveCharacterTextSplitter,
     Language
 )
+from langchain_core.documents import Document
 
 LANGUAGE_MAP = {
     "python": Language.PYTHON,
@@ -33,6 +34,28 @@ def split_source_file(file: dict) -> list:
 
     return splitter.split_text(content)
 
+
+def create_code_documents(file: dict, repo: str, branch: str) -> list[Document]:
+
+    chunks = split_source_file(file)
+    documents = []
+
+    for index, chunk in enumerate(chunks):
+
+        document = Document(
+            page_content=chunk,
+            metadata={
+                "repository": repo,
+                "branch": branch,
+                "file_path": file["file_path"],
+                "language": file["language"],
+                "chunk_index": index
+            }
+        )
+
+        documents.append(document)
+
+    return documents
 
 
 
