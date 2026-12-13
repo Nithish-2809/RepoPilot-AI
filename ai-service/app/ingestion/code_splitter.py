@@ -1,9 +1,8 @@
 
-from langchain_text_splitters import (
-    RecursiveCharacterTextSplitter,
-    Language
-)
+from bisect import bisect_right
+from langchain_text_splitters import RecursiveCharacterTextSplitter, Language
 from langchain_core.documents import Document
+
 
 LANGUAGE_MAP = {
     "python": Language.PYTHON,
@@ -11,53 +10,58 @@ LANGUAGE_MAP = {
     "typescript": Language.TS,
     "java": Language.JAVA,
     "cpp": Language.CPP,
-    "html": Language.HTML
+    "html": Language.HTML,
 }
 
 
-def split_source_file(file: dict) -> list:
-
-    language = file["language"]
-    content = file["content"]
-
+def get_splitter(language):
     if language in LANGUAGE_MAP:
-        splitter = RecursiveCharacterTextSplitter.from_language(
+        return RecursiveCharacterTextSplitter.from_language(
             language=LANGUAGE_MAP[language],
             chunk_size=1000,
-            chunk_overlap=150
-        )
-    else:
-        splitter = RecursiveCharacterTextSplitter(
-            chunk_size=1000,
-            chunk_overlap=150
+            chunk_overlap=150,
+            add_start_index=True
         )
 
-    return splitter.split_text(content)
+    return RecursiveCharacterTextSplitter(
+        chunk_size=1000,
+        chunk_overlap=150,
+        add_start_index=True
+    )
 
 
-def create_code_documents(file: dict, repo: str, branch: str) -> list[Document]:
+def create_code_documents(file, repo, branch):
+    content = file["content"]
+    language = file["language"]
 
-    chunks = split_source_file(file)
-    documents = []
+    splitter = get_splitter(language)
 
-    for index, chunk in enumerate(chunks):
+    documents = splitter.create_documents([content])
 
-        document = Document(
-            page_content=chunk,
-            metadata={
-                "repository": repo,
-                "branch": branch,
-                "file_path": file["file_path"],
-                "language": file["language"],
-                "chunk_index": index
-            }
-        )
+    # Character positions where each line starts.
+    line_starts = [0]
 
-        documents.append(document)
+    for index, char in enumerate(content):
+        if char == "\n":
+            line_starts.append(index + 1)
+
+    for index, doc in enumerate(documents):
+        start = doc.metadata["start_index"]
+        end = start + len(doc.page_content)
+
+        start_line = bisect_right(line_starts, start)
+        end_line = bisect_right(line_starts, end - 1)
+
+        doc.metadata = {
+            "repository": repo,
+            "branch": branch,
+            "file_path": file["file_path"],
+            "language": language,
+            "chunk_index": index,
+            "start_line": start_line,
+            "end_line": end_line
+        }
 
     return documents
-
-
-
 
 
