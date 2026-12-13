@@ -1,3 +1,4 @@
+
 import os
 from pathlib import Path
 
@@ -5,10 +6,12 @@ from dotenv import load_dotenv
 from langchain_google_genai import ChatGoogleGenerativeAI
 
 
-load_dotenv()
+ENV_PATH = Path(__file__).resolve().parents[2] / ".env"
+load_dotenv(ENV_PATH)
 
 
 def get_llm():
+
     api_key = os.getenv("GOOGLE_API_KEY")
 
     if not api_key:
