@@ -7,8 +7,8 @@ from .gemini_client import get_llm
 
 # 1. BUILD CONTEXT
 
-def build_repository_context(documents: list[Document]) -> str:
 
+def build_repository_context(documents: list[Document]) -> str:
     sections = []
 
     for doc in documents:
@@ -16,6 +16,7 @@ def build_repository_context(documents: list[Document]) -> str:
 
         section = (
             f"File: {metadata['file_path']}\n"
+            f"Lines: {metadata['start_line']}-{metadata['end_line']}\n"
             f"Language: {metadata['language']}\n"
             f"Chunk: {metadata['chunk_index']}\n\n"
             f"```{metadata['language']}\n"
@@ -26,6 +27,7 @@ def build_repository_context(documents: list[Document]) -> str:
         sections.append(section)
 
     return "\n\n---\n\n".join(sections)
+
 
 
 # 2. CREATE BATCHES
@@ -81,6 +83,8 @@ async def analyze_batch(batch):
     - Mention relevant file paths.
     - Do not invent missing information.
     - Keep the summary concise but informative.
+    - Reference relevant source file paths and line ranges.
+    - Only cite line ranges explicitly provided in the source context.
 
     SOURCE CODE:
     {context}
@@ -109,29 +113,5 @@ async def analyze_batches(batches):
     return await asyncio.gather(*tasks)
 
 
-# QUICK TEST
 
-if __name__ == "__main__":
 
-    documents = []
-
-    for i in range(3):
-        doc = Document(
-            page_content=f"def add_{i}(a, b): return a + b",
-            metadata={
-                "file_path": f"file_{i}.py",
-                "language": "python",
-                "chunk_index": 0
-            }
-        )
-
-        documents.append(doc)
-
-    batches = create_document_batches(documents, max_chars=200)
-
-    print("Total batches:", len(batches))
-
-    summaries = asyncio.run(analyze_batches(batches))
-
-    for summary in summaries:
-        print(summary[:200])

@@ -36,6 +36,8 @@ async def generate_final_analysis(summaries):
     - Do not invent missing details.
     - Avoid repeating the same information.
     - Explain the repository as a whole, not batch by batch.
+    - Preserve source file paths and line references from batch summaries.
+    - Never invent line numbers or source references.
 
     BATCH SUMMARIES:
     {combined}
